@@ -373,6 +373,7 @@ const I18N = {
     'toast.cropSaved': 'Bildausschnitt gespeichert',
     'toast.photoDeleted': 'Foto gelöscht',
     'toast.photosUploading': '{n} Foto wird hochgeladen …|{n} Fotos werden hochgeladen …',
+    'toast.filesUploading': '{n} Datei wird hochgeladen …|{n} Dateien werden hochgeladen …',
     'toast.photosAdded': '{n} Foto hinzugefügt|{n} Fotos hinzugefügt',
     'toast.exporting': 'Backup wird erstellt … {done}/{total}',
     'toast.exported': 'Backup exportiert',
@@ -385,6 +386,8 @@ const I18N = {
 
     // Errors
     'err.offline': 'Server nicht erreichbar.',
+    'err.uploadSaved': 'Gespeichert – nur die Datei konnte nicht hochgeladen werden: {reason} Nochmals „Speichern“ lädt sie hoch.',
+    'err.fileUnreadable': '„{name}“ konnte nicht gelesen werden. Bitte nochmals auswählen.',
     'err.tooMany': 'Zu viele Versuche – bitte kurz warten.',
     'err.status': 'Fehler {status}',
     'err.fileNotFound': 'Datei nicht gefunden ({status})',
@@ -943,6 +946,7 @@ const I18N = {
     'toast.cropSaved': 'Crop saved',
     'toast.photoDeleted': 'Photo deleted',
     'toast.photosUploading': 'Uploading {n} photo …|Uploading {n} photos …',
+    'toast.filesUploading': 'Uploading {n} file …|Uploading {n} files …',
     'toast.photosAdded': '{n} photo added|{n} photos added',
     'toast.exporting': 'Creating backup … {done}/{total}',
     'toast.exported': 'Backup exported',
@@ -955,6 +959,8 @@ const I18N = {
 
     // Errors
     'err.offline': 'Server not reachable.',
+    'err.uploadSaved': 'Saved – only the file could not be uploaded: {reason} Press “Save” again to upload it.',
+    'err.fileUnreadable': '“{name}” could not be read. Please choose it again.',
     'err.tooMany': 'Too many attempts – please wait a moment.',
     'err.status': 'Error {status}',
     'err.fileNotFound': 'File not found ({status})',
@@ -1513,6 +1519,7 @@ const I18N = {
     'toast.cropSaved': 'Encuadre de la foto guardado',
     'toast.photoDeleted': 'Foto eliminada',
     'toast.photosUploading': 'Subiendo {n} foto …|Subiendo {n} fotos …',
+    'toast.filesUploading': 'Subiendo {n} archivo …|Subiendo {n} archivos …',
     'toast.photosAdded': '{n} foto añadida|{n} fotos añadidas',
     'toast.exporting': 'Creando copia de seguridad … {done}/{total}',
     'toast.exported': 'Copia de seguridad exportada',
@@ -1525,6 +1532,8 @@ const I18N = {
 
     // Errors
     'err.offline': 'No se puede conectar con el servidor.',
+    'err.uploadSaved': 'Guardado; solo el archivo no se pudo subir: {reason} Pulsa «Guardar» otra vez para subirlo.',
+    'err.fileUnreadable': 'No se puede leer «{name}». Vuelve a elegirlo.',
     'err.tooMany': 'Demasiados intentos, espera un momento.',
     'err.status': 'Error {status}',
     'err.fileNotFound': 'Archivo no encontrado ({status})',
@@ -2083,6 +2092,7 @@ const I18N = {
     'toast.cropSaved': 'Cadrage enregistré',
     'toast.photoDeleted': 'Photo supprimée',
     'toast.photosUploading': 'Envoi de {n} photo …|Envoi de {n} photos …',
+    'toast.filesUploading': 'Envoi de {n} fichier …|Envoi de {n} fichiers …',
     'toast.photosAdded': '{n} photo ajoutée|{n} photos ajoutées',
     'toast.exporting': 'Création de la sauvegarde … {done}/{total}',
     'toast.exported': 'Sauvegarde exportée',
@@ -2095,6 +2105,8 @@ const I18N = {
 
     // Errors
     'err.offline': 'Serveur injoignable.',
+    'err.uploadSaved': 'Enregistré – seul le fichier n’a pas pu être envoyé : {reason} Appuyez à nouveau sur « Enregistrer » pour l’envoyer.',
+    'err.fileUnreadable': 'Impossible de lire « {name} ». Choisissez-le à nouveau.',
     'err.tooMany': 'Trop de tentatives – merci de patienter un instant.',
     'err.status': 'Erreur {status}',
     'err.fileNotFound': 'Fichier introuvable ({status})',

@@ -92,3 +92,35 @@ test('upload sends files in batches below the chunk size', async () => {
   assert.equal(server.calls.filter((c) => c.startsWith('PATCH')).length, 2); // a | b+c
   assert.deepEqual(store.byId('cars', 'c1').photos, ['a', 'b', 'c']);
 });
+
+test('upload sends a batch again when it did not reach the server, not on other errors', async () => {
+  const server = fakeServer({ cars: [{ id: 'c1', photos: [] }] });
+  let fail = [0, 0]; // two network errors, then it works
+  const flaky = (method, p, body) => (method === 'PATCH' && fail.length
+    ? Promise.reject(Object.assign(new Error('offline'), { status: fail.shift() }))
+    : server.request(method, p, body));
+  const store = createStore({ request: flaky, retryDelay: 0 });
+  await store.load();
+  const car = await store.upload('cars', 'c1', 'photos', [{ name: 'a', blob: new Blob(['x']) }]);
+  assert.deepEqual(car.photos, ['a']);
+
+  fail = [0, 0, 0]; // more than the two retries
+  await assert.rejects(store.upload('cars', 'c1', 'photos', [{ name: 'b', blob: new Blob(['x']) }]), { status: 0 });
+  fail = [413]; // the server refused it: no retry
+  await assert.rejects(store.upload('cars', 'c1', 'photos', [{ name: 'c', blob: new Blob(['x']) }]), { status: 413 });
+  assert.deepEqual(fail, []);
+  assert.deepEqual(store.byId('cars', 'c1').photos, ['a']);
+});
+
+test('upload keeps the batches that arrived when a later one fails', async () => {
+  const server = fakeServer({ cars: [{ id: 'c1', photos: [] }] });
+  let patches = 0;
+  const request = (method, p, body) => (method === 'PATCH' && ++patches === 2
+    ? Promise.reject(Object.assign(new Error('too large'), { status: 400 }))
+    : server.request(method, p, body));
+  const store = createStore({ request, chunk: 10, retryDelay: 0 });
+  await store.load();
+  const file = (name) => ({ name, blob: new Blob(['x'.repeat(6)]) });
+  await assert.rejects(store.upload('cars', 'c1', 'photos', [file('a'), file('b')]));
+  assert.deepEqual(store.byId('cars', 'c1').photos, ['a']);
+});

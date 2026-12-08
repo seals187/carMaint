@@ -274,6 +274,36 @@ const rec = (c, id = '') => `/api/collections/${c}/records${id ? `/${id}` : ''}`
   await new Promise((r) => setTimeout(r, 1000));
   log('entry deleted:', await page.evaluate(() => !document.querySelector('#entries').innerText.includes('Brake pads')));
 
+  // A receipt upload that never reaches the server (0.5.2: retried, then the dialog stays on the
+  // saved entry; saving again uploads only the file instead of creating the entry twice)
+  let dropUploads = true;
+  let uploadTries = 0;
+  await page.setRequestInterception(true);
+  const onRequest = (req) => {
+    const upload = req.method() === 'PATCH' && req.url().includes('/collections/entries/records/') && (req.headers()['content-type'] ?? '').startsWith('multipart/');
+    if (upload) uploadTries++;
+    if (upload && dropUploads) req.abort('connectionreset');
+    else req.continue();
+  };
+  page.on('request', onRequest);
+  await page.evaluate((id) => document.querySelector(`[data-action="add-entry"][data-id="${id}"]`).click(), car.id);
+  await page.type('#entryForm [name="title"]', 'Wiper blades');
+  await (await page.$('#attInput')).uploadFile(pdf);
+  await new Promise((r) => setTimeout(r, 500));
+  await page.click('#entryForm [type="submit"]:not(#saveNext)');
+  await new Promise((r) => setTimeout(r, 7000));
+  const wipers = () => page.evaluate(() => db.entries.filter((e) => e.title === 'Wiper blades').map((e) => e.attachments.length).join(',') || 'none');
+  log('upload failed:', `tries=${uploadTries}`, '| dialog open:', await page.$eval('#entryDialog', (d) => d.open), '| entries (files):', await wipers());
+  log('upload error:', await text('#entryForm .form-error'));
+  await shot('upload-failed');
+  dropUploads = false;
+  await page.click('#entryForm [type="submit"]:not(#saveNext)');
+  await new Promise((r) => setTimeout(r, 2500));
+  log('upload saved again:', '| dialog open:', await page.$eval('#entryDialog', (d) => d.open), '| entries (files):', await wipers());
+  page.off('request', onRequest);
+  await page.setRequestInterception(false);
+  await page.evaluate(() => document.querySelector('#entryDialog[open] [data-close]')?.click());
+
   // Phone
   await page.setViewport({ width: 390, height: 844, isMobile: true });
   await go(`#/car/${car.id}`, 'phone-car');

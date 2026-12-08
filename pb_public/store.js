@@ -14,9 +14,12 @@
 
   const path = (list, id = '') => `/api/collections/${list}/records${id ? `/${id}` : ''}`;
 
-  // request(method, path, body) -> parsed JSON (throws on errors), e.g. the app's api().
+  // request(method, path, body) -> parsed JSON (throws on errors), e.g. the app's api(); an error
+  // with status 0 means the server was not reached.
   // forget(list, id, name): files of a record (or one file with name) changed on the server.
-  function createStore({ request, forget = () => {}, chunk = UPLOAD_CHUNK }) {
+  // retries / retryDelay (ms): an upload that does not reach the server is sent again – on phones a
+  // connection that sat idle while the user was typing often turns out to be dead.
+  function createStore({ request, forget = () => {}, chunk = UPLOAD_CHUNK, retries = 2, retryDelay = 1500 }) {
     const db = Object.fromEntries(Object.keys(LISTS).map((list) => [list, []]));
 
     async function listAll(list, query = '') {
@@ -75,7 +78,20 @@
       if (list === 'cars') for (const dep of ['entries', 'reminders', 'documents']) drop(dep, (r) => r.car === id);
     }
 
+    // PATCH with files, sent again (retries times) when it did not reach the server
+    async function send(list, id, body) {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await request('PATCH', path(list, id), body);
+        } catch (err) {
+          if (err?.status !== 0 || attempt >= retries) throw err;
+          await new Promise((resolve) => setTimeout(resolve, retryDelay * (attempt + 1)));
+        }
+      }
+    }
+
     // Attaches files ({ blob, name }) in batches, so a single request never gets too large.
+    // Every batch that arrived is kept, also when a later one fails.
     async function upload(list, id, field, files) {
       let record = byId(list, id) ?? null;
       let batch = new FormData();
@@ -83,7 +99,7 @@
       let count = 0;
       const flush = async () => {
         if (!count) return;
-        record = await request('PATCH', path(list, id), batch);
+        record = keep(list, await send(list, id, batch));
         batch = new FormData();
         size = 0;
         count = 0;

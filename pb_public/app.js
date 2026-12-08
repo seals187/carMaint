@@ -335,16 +335,52 @@ const attachmentLabel = (record, name) => record?.attachmentNames?.[name] || dis
 
 // Uploads attachments of an entry or document and remembers their original names.
 // New server names are matched to the files in upload order.
+// Fails with an UploadError: the record itself is saved by then.
 async function uploadAttachments(record, files) {
   const list = record.collectionName;
   const before = new Set(record.attachments);
-  const updated = await store.upload(list, record.id, 'attachments', files);
-  const names = {};
-  for (const name of updated.attachments) {
-    if (record.attachmentNames?.[name]) names[name] = record.attachmentNames[name];
+  try {
+    const updated = await store.upload(list, record.id, 'attachments', files);
+    const names = {};
+    for (const name of updated.attachments) {
+      if (record.attachmentNames?.[name]) names[name] = record.attachmentNames[name];
+    }
+    updated.attachments.filter((name) => !before.has(name)).forEach((name, i) => { names[name] = files[i]?.name ?? name; });
+    return await store.save(list, { attachmentNames: names }, record.id);
+  } catch (err) {
+    throw new UploadError(store.byId(list, record.id) ?? record, err);
   }
-  updated.attachments.filter((name) => !before.has(name)).forEach((name, i) => { names[name] = files[i]?.name ?? name; });
-  return store.save(list, { attachmentNames: names }, record.id);
+}
+
+// A record was saved, but (some of) its new files could not be uploaded, also after the retries
+// in store.upload. record: the record as it is now. The dialog stays open on that record, so
+// saving again only uploads what is missing instead of creating the record a second time.
+class UploadError extends Error {
+  constructor(record, cause) {
+    super(t('err.uploadSaved', { reason: cause.message }));
+    this.record = record;
+  }
+}
+
+// { record, uploadError }: the record was saved, perhaps without (all of) its new files. The
+// caller finishes what belongs to the saved record, then throws uploadError to keep the dialog open.
+async function savedEvenIfUploadFails(saving) {
+  try {
+    return { record: await saving, uploadError: null };
+  } catch (err) {
+    if (err instanceof UploadError) return { record: err.record, uploadError: err };
+    throw err;
+  }
+}
+
+// A picked file is read into memory right away: on phones a file from the gallery or a cloud
+// service can become unreadable by the time the form is saved.
+async function inMemory(file) {
+  try {
+    return new File([await file.arrayBuffer()], file.name, { type: file.type, lastModified: file.lastModified });
+  } catch {
+    throw new Error(t('err.fileUnreadable', { name: file.name }));
+  }
 }
 
 // Record fields that remove attachments (and their original names)
@@ -2317,6 +2353,7 @@ async function withBusy(form, fn) {
     if (errorEl) {
       errorEl.textContent = message;
       errorEl.hidden = false;
+      errorEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // long forms on phones
     } else {
       tell(message);
     }
@@ -2354,7 +2391,20 @@ carForm.addEventListener('submit', (ev) => {
       mileage: num(f.mileage),
     };
     let car = await store.save('cars', f.id ? data : { ...data, owner: me().id }, f.id);
-    if (photos.length) car = await store.upload('cars', car.id, 'photos', photos);
+    if (photos.length) {
+      toast(tn('toast.photosUploading', photos.length), 0);
+      try {
+        car = await store.upload('cars', car.id, 'photos', photos);
+      } catch (err) {
+        // The car is saved: saving again updates it and uploads the photos once more
+        carForm.elements.namedItem('id').value = car.id;
+        if (!f.id) location.hash = `#/car/${car.id}`;
+        route();
+        throw new UploadError(car, err);
+      } finally {
+        hideToast();
+      }
+    }
     carDialog.close();
     if (!f.id) location.hash = `#/car/${car.id}`;
     route();
@@ -2394,23 +2444,24 @@ function attachmentEditor({ list: el, input, drop, dialog }) {
     hydrate();
   }
 
-  // Only files of an allowed type are queued.
-  function queue(files) {
-    for (const file of files) {
+  // Only files of an allowed type are queued, read into memory (see inMemory).
+  async function queue(files) {
+    for (const picked of [...files]) { // copied first: a drop or paste empties its list later
       try {
-        checkFileType(file, serverConfig.fileTypes.attachments);
+        checkFileType(picked, serverConfig.fileTypes.attachments);
+        const file = await inMemory(picked);
+        add.push({ file, url: file.type.startsWith('image/') ? URL.createObjectURL(file) : null });
       } catch (err) {
         toast(err.message);
-        continue;
       }
-      add.push({ file, url: file.type.startsWith('image/') ? URL.createObjectURL(file) : null });
     }
     render();
   }
 
   input.addEventListener('change', () => {
-    queue(input.files);
+    const files = [...input.files];
     input.value = '';
+    queue(files);
   });
   drop.addEventListener('dragover', (ev) => {
     ev.preventDefault();
@@ -2452,7 +2503,22 @@ function attachmentEditor({ list: el, input, drop, dialog }) {
       const files = await Promise.all(add.map((a) => prepareFile(a.file, ATTACHMENT_MAX, serverConfig.fileTypes.attachments)));
       const removed = (record?.attachments ?? []).filter((name) => !keep.includes(name));
       const saved = await saveRecord(record ? attachmentRemovals(record, removed) : {});
-      return files.length ? uploadAttachments(saved, files) : saved;
+      if (!files.length) return saved;
+      toast(tn('toast.filesUploading', files.length), 0);
+      try {
+        return await uploadAttachments(saved, files);
+      } catch (err) {
+        if (!(err instanceof UploadError)) throw err;
+        // Go on from the saved record: files that arrived move from "queued" to "kept"
+        const arrived = err.record.attachments.filter((name) => !saved.attachments.includes(name)).length;
+        add.splice(0, arrived).forEach((a) => a.url && URL.revokeObjectURL(a.url));
+        record = err.record;
+        keep = [...record.attachments];
+        render();
+        throw err;
+      } finally {
+        hideToast();
+      }
     },
   };
 }
@@ -2710,6 +2776,7 @@ async function syncDocReminder(doc, remind) {
 // "Save & add another": keep car, date, mileage and workshop, clear the rest.
 function resetForNext() {
   const f = entryForm.elements;
+  f.namedItem('id').value = ''; // set when the files of the last entry failed (see UploadError)
   for (const key of ['title', 'cost', 'litres', 'notes']) f.namedItem(key).value = '';
   f.namedItem('full').checked = true;
   f.namedItem('tireSet').value = '';
@@ -2738,14 +2805,21 @@ entryForm.addEventListener('submit', (ev) => {
       ...refuelFields(f),
       ...tireFields(f),
     };
-    const entry = await entryFiles.save((fields) =>
-      store.save('entries', existing ? { ...data, ...fields } : { ...data, car: f.car }, existing?.id));
+    const { record: entry, uploadError } = await savedEvenIfUploadFails(entryFiles.save((fields) =>
+      store.save('entries', existing ? { ...data, ...fields } : { ...data, car: f.car }, existing?.id)));
 
     await bumpMileage(carById(f.car), data.mileage);
     // Completed reminders, or the reminder for the next time (only for new entries)
     if (Array.isArray(completing) || !existing) {
       const next = f.remind ? { km: num(f.remindKm), months: num(f.remindMonths) } : null;
       await remindAfterEntry(f.car, entry, completing, next);
+      completing = null;
+    }
+    if (uploadError) {
+      // Saving again updates this entry and uploads the missing files
+      entryForm.elements.namedItem('id').value = entry.id;
+      route();
+      throw uploadError;
     }
 
     if (another) resetForNext();
@@ -3015,9 +3089,14 @@ docForm.addEventListener('submit', (ev) => {
     const f = Object.fromEntries(new FormData(docForm));
     const existing = documentById(f.id);
     const data = { kind: f.kind, title: f.title.trim(), validUntil: f.validUntil };
-    const doc = await docFiles.save((fields) =>
-      store.save('documents', existing ? { ...data, ...fields } : { ...data, car: f.car }, existing?.id));
+    const { record: doc, uploadError } = await savedEvenIfUploadFails(docFiles.save((fields) =>
+      store.save('documents', existing ? { ...data, ...fields } : { ...data, car: f.car }, existing?.id)));
     await syncDocReminder(doc, !!f.remind);
+    if (uploadError) {
+      docForm.elements.namedItem('id').value = doc.id;
+      route();
+      throw uploadError;
+    }
     docDialog.close();
     route();
     toast(existing ? t('toast.docUpdated') : t('toast.docSaved'));
@@ -3039,6 +3118,7 @@ $('#docDelete').addEventListener('click', () => {
 /* ---------- Quick entry (phones) ---------- */
 
 let quickPhoto = null;
+let quickSaved = null; // the entry, when its receipt could not be uploaded (see UploadError)
 
 function openQuickDialog(carId) {
   const selected = carById(carId) ?? carById(currentCarId) ?? db.cars[0];
@@ -3054,6 +3134,7 @@ function openQuickDialog(carId) {
   $('#quickFuel').hidden = true;
   $('#quickCurrency').textContent = currencySymbol();
   setQuickPhoto(null);
+  quickSaved = null;
   showDialog(quickDialog);
 }
 
@@ -3067,13 +3148,12 @@ quickForm.addEventListener('change', (ev) => {
   if (ev.target.name === 'car') quickForm.elements.namedItem('mileage').value = carById(ev.target.value)?.mileage || '';
   if (ev.target.name === 'type') $('#quickFuel').hidden = ev.target.value !== 'fuel';
   if (ev.target.id === 'quickPhoto' && ev.target.files[0]) {
-    try {
-      checkFileType(ev.target.files[0], serverConfig.fileTypes.attachments);
-      setQuickPhoto(ev.target.files[0]);
-    } catch (err) {
-      toast(err.message);
-    }
+    const picked = ev.target.files[0];
     ev.target.value = '';
+    (async () => {
+      checkFileType(picked, serverConfig.fileTypes.attachments);
+      setQuickPhoto(await inMemory(picked));
+    })().catch((err) => toast(err.message));
   }
 });
 
@@ -3089,17 +3169,29 @@ quickForm.addEventListener('submit', (ev) => {
   withBusy(quickForm, async () => {
     const f = Object.fromEntries(new FormData(quickForm));
     const car = carById(f.car);
-    let entry = await store.save('entries', {
-      car: car.id,
+    const data = {
       type: f.type,
-      date: today(),
       mileage: num(f.mileage),
       title: f.type === 'fuel' ? t('tpl.fuel') : typeLabel(f.type),
       cost: num(f.cost),
       ...refuelFields(f),
-    });
-    if (quickPhoto) entry = await uploadAttachments(entry, [await prepareFile(quickPhoto, ATTACHMENT_MAX, serverConfig.fileTypes.attachments)]);
+    };
+    // After a failed upload the entry exists already: update it, upload the receipt again
+    let entry = await store.save('entries', { ...data, car: car.id, ...(!quickSaved && { date: today() }) }, quickSaved?.id);
+    let uploadError = null;
+    if (quickPhoto) {
+      const photo = await prepareFile(quickPhoto, ATTACHMENT_MAX, serverConfig.fileTypes.attachments);
+      toast(tn('toast.filesUploading', 1), 0);
+      ({ record: entry, uploadError } = await savedEvenIfUploadFails(uploadAttachments(entry, [photo])));
+      hideToast();
+    }
     await bumpMileage(car, entry.mileage);
+    if (uploadError) {
+      quickSaved = entry;
+      if (entry.attachments.length) setQuickPhoto(null); // it arrived after all
+      route();
+      throw uploadError;
+    }
     quickDialog.close();
     route();
     toast(t('toast.entrySaved'));
@@ -3892,6 +3984,11 @@ function toast(msg, duration = 2200) {
   el.classList.add('show');
   clearTimeout(toast.timer);
   if (duration) toast.timer = setTimeout(() => el.classList.remove('show'), duration);
+}
+
+function hideToast() {
+  clearTimeout(toast.timer);
+  $('#toast').classList.remove('show');
 }
 
 /* ---------- Start ---------- */

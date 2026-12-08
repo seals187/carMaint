@@ -6,7 +6,15 @@ As long as the version starts with `0.`, CarMaint is in initial development.
 
 ## [Unreleased]
 
-## [0.5.1] – 2026-12-08
+## [0.5.2] – 2026-12-08
+
+### Fixed
+- Uploading a photo or receipt sometimes failed on phones, typically after filling in a form for a while, and
+  pressing "Save" again created the entry a second time without the file. An upload that does not reach the
+  server is now tried again automatically. If it still fails, the dialog stays open on the saved entry
+  (also documents, quick entry and vehicles) with a clear message, and "Save" uploads only the missing file.
+- Picked files are read right away, so a photo from the phone's gallery cannot become unreadable before saving.
+- While files upload, a note says so; an error in a long dialog scrolls into view.
 
 ### Added
 - Cover photo: "Choose crop" (crop button on the cover photo, or the vehicle's ⋯ menu) moves and zooms the photo
@@ -298,7 +306,8 @@ As long as the version starts with `0.`, CarMaint is in initial development.
 - Backup export and import (including data from the former browser-only version)
 - PocketBase backend, Docker image on ghcr.io, configuration via `.env`
 
-[Unreleased]: https://github.com/seals187/carMaint/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/seals187/carMaint/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/seals187/carMaint/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/seals187/carMaint/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/seals187/carMaint/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/seals187/carMaint/compare/v0.4.1...v0.4.2
