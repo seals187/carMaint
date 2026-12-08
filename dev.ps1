@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\dev.ps1
 
 $ErrorActionPreference = 'Stop'
-$PbVersion = '0.40.5'
+$PbVersion = '0.43.0'
 $Root = $PSScriptRoot
 $Exe = Join-Path $Root 'bin\pocketbase.exe'
 
@@ -12,7 +12,7 @@ if (-not (Test-Path $Exe)) {
     Write-Host "Downloading PocketBase $PbVersion ..."
     New-Item -ItemType Directory -Force (Join-Path $Root 'bin') | Out-Null
     $zip = Join-Path $env:TEMP "pocketbase_$PbVersion.zip"
-    $url = "https://github.com/pocketbase/pocketbase/releases/download/v$PbVersion/pocketbase_${PbVersion}_windows_amd64.zip"
+    $url = "https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v$PbVersion/pocketbase_${PbVersion}_windows_amd64.zip"
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
     Expand-Archive -Path $zip -DestinationPath (Join-Path $Root 'bin') -Force

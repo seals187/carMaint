@@ -1,7 +1,7 @@
 # CarMaint – PocketBase serves both the API and the website (pb_public) from a single container.
 FROM alpine:3.24
 
-ARG PB_VERSION=0.40.5
+ARG PB_VERSION=0.43.0
 # Set automatically by "docker buildx" (amd64, arm64, arm)
 ARG TARGETARCH
 # CarMaint version, set by the GitHub workflow (e.g. 0.1.0 or edge)
@@ -19,7 +19,8 @@ RUN set -eux; \
       *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
     esac; \
     zip="pocketbase_${PB_VERSION}_linux_${arch}.zip"; \
-    base="https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}"; \
+    # PocketBase moved from GitHub (releases up to 0.40.x stay there); this URL redirects to the file
+    base="https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v${PB_VERSION}"; \
     cd /tmp; \
     wget -q "$base/$zip" "$base/checksums.txt"; \
     grep " $zip\$" checksums.txt | sha256sum -c -; \

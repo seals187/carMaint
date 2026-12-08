@@ -48,7 +48,7 @@ not say: the first car photo is the cover; `previews` and `fileInfo` are made by
 - Keep the README compact; no personal data, local paths or secrets anywhere in the repo.
 - Match the existing style: small helpers, template literals, `esc()` for every user value in HTML.
 
-## PocketBase gotchas (v0.40)
+## PocketBase gotchas (v0.43)
 
 - Migrations run **after** `onBootstrap`; logic that needs the schema runs in
   `be.app.onServe().bindFunc(...)` (there is no global `onServe` in JSVM).

@@ -95,7 +95,7 @@ function prune(app, keep) {
 
 function run(app) {
   const name = `carmaint_${stamp()}.zip`;
-  app.createBackup(new Context(), name);
+  app.createBackup(name);
   prune(app, schedule(app).keep);
   return name;
 }
@@ -122,7 +122,7 @@ function remove(app, name) {
 // this does not return on success and the client sees the connection drop. A failing
 // safety backup stops everything before any data is touched.
 function restore(app, name) {
-  app.createBackup(new Context(), `${SAFETY_PREFIX}${stamp()}.zip`);
+  app.createBackup(`${SAFETY_PREFIX}${stamp()}.zip`);
   const fs = app.newBackupsFilesystem();
   try {
     const safety = fs.list('').map((o) => o.key).filter((key) => key.startsWith(SAFETY_PREFIX) && key.endsWith('.zip')).sort().reverse();
@@ -132,7 +132,7 @@ function restore(app, name) {
   } finally {
     fs.close();
   }
-  app.restoreBackup(new Context(), name);
+  app.restoreBackup(name);
 }
 
 // Sends a backup as a download

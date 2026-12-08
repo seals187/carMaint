@@ -6,6 +6,16 @@ As long as the version starts with `0.`, CarMaint is in initial development.
 
 ## [Unreleased]
 
+## [0.5.3] – 2026-12-08
+
+### Changed
+- PocketBase 0.43.0 (was 0.40.5). PocketBase moved from GitHub to ganigeorgiev.com: the image and `dev.ps1`
+  download it from there, still checked against its checksums.
+
+### Fixed
+- With an expired login, the app could start with default settings (language, file types, limits) instead of
+  the server's, since PocketBase now rejects expired tokens on every route.
+
 ## [0.5.2] – 2026-12-08
 
 ### Fixed
@@ -306,7 +316,8 @@ As long as the version starts with `0.`, CarMaint is in initial development.
 - Backup export and import (including data from the former browser-only version)
 - PocketBase backend, Docker image on ghcr.io, configuration via `.env`
 
-[Unreleased]: https://github.com/seals187/carMaint/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/seals187/carMaint/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/seals187/carMaint/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/seals187/carMaint/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/seals187/carMaint/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/seals187/carMaint/compare/v0.4.2...v0.5.0

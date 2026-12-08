@@ -3997,8 +3997,10 @@ async function start() {
   document.querySelectorAll('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
   window.addEventListener('hashchange', route);
 
+  // Public, so sent without the token: since PocketBase 0.42 an expired token gets a 401 on every route
   try {
-    serverConfig = { ...serverConfig, ...(await api('GET', '/api/carmaint/config')) };
+    const res = await fetch('/api/carmaint/config');
+    if (res.ok) serverConfig = { ...serverConfig, ...(await res.json()) };
   } catch {}
   setLanguage(initialLanguage());
   // File pickers only offer the allowed types (ALLOWED_FILE_TYPES)
