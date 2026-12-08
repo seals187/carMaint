@@ -3344,9 +3344,13 @@ userForm.addEventListener('submit', (ev) => {
   });
 });
 
-for (const dialog of [carDialog, entryDialog, infoDialog, userDialog, passwordDialog, docsDialog, reminderDialog, docDialog, quickDialog, lightbox, $('#restoreDialog'), $('#backupDeleteDialog'), $('#askDialog')]) {
+// Every dialog closes with its [data-close] buttons and a click next to it – only when the press
+// started there too, so dragging the crop photo or a slider out of the dialog does not close it.
+for (const dialog of document.querySelectorAll('dialog')) {
+  let pressedOutside = false;
+  dialog.addEventListener('pointerdown', (ev) => { pressedOutside = ev.target === dialog; });
   dialog.addEventListener('click', (ev) => {
-    if (ev.target === dialog || ev.target.closest('[data-close]')) dialog.close();
+    if ((ev.target === dialog && pressedOutside) || ev.target.closest('[data-close]')) dialog.close();
   });
 }
 

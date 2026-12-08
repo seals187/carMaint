@@ -353,8 +353,29 @@ const rec = (c, id = '') => `/api/collections/${c}/records${id ? `/${id}` : ''}`
 
   // Cover section (since 0.5.1): drag and zoom in the crop dialog, the frames use it
   if (await page.$('[data-action="crop-photo"]')) {
-    await page.evaluate(() => document.querySelector('.photo-grid [data-action="crop-photo"]').click());
-    await page.waitForSelector('#cropDialog[open]');
+    // Cancel and a click next to the dialog close it (0.5.4); dragging out of it does not
+    const openCrop = async () => {
+      await page.evaluate(() => document.querySelector('.photo-grid [data-action="crop-photo"]').click());
+      await page.waitForSelector('#cropDialog[open]');
+    };
+    const cropOpen = () => page.$eval('#cropDialog', (d) => d.open);
+    await openCrop();
+    await page.click('#cropDialog [data-close]');
+    const afterCancel = await cropOpen();
+    if (afterCancel) await page.keyboard.press('Escape');
+    await openCrop();
+    await page.mouse.click(8, 8);
+    const afterBackdrop = await cropOpen();
+    if (afterBackdrop) await page.keyboard.press('Escape');
+    await openCrop();
+    const frame = await (await page.$('#cropFrame')).boundingBox();
+    await page.mouse.move(frame.x + 20, frame.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(8, 8, { steps: 5 });
+    await page.mouse.up();
+    log('crop dialog open after cancel:', afterCancel, '| after click next to it:', afterBackdrop, '| after dragging out:', await cropOpen());
+    if (!await cropOpen()) await openCrop();
+    await page.evaluate(() => document.querySelector('#cropReset').click());
     await page.evaluate(() => { const z = document.querySelector('#cropZoom'); z.value = 2; z.dispatchEvent(new Event('input', { bubbles: true })); });
     const box = await (await page.$('#cropFrame')).boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
