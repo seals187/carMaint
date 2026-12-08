@@ -243,6 +243,30 @@
     </form>
   </dialog>
 
+  <dialog id="cropDialog" aria-labelledby="cropTitle">
+    <form id="cropForm">
+      <h2 id="cropTitle" data-i18n="crop.title"></h2>
+      <p class="muted small" data-i18n="crop.hint"></p>
+      <div class="crop-frame" id="cropFrame" tabindex="0" data-i18n-aria="crop.frame"><img class="cover-img" alt=""></div>
+      <div class="crop-zoom">
+        <button type="button" class="icon-btn sm" data-crop-zoom="-1" data-icon="minus" data-i18n-aria="crop.zoomOut" data-i18n-title="crop.zoomOut"></button>
+        <input type="range" id="cropZoom" min="1" step="0.01" data-i18n-aria="crop.zoom">
+        <button type="button" class="icon-btn sm" data-crop-zoom="1" data-icon="plus" data-i18n-aria="crop.zoomIn" data-i18n-title="crop.zoomIn"></button>
+      </div>
+      <p class="muted small" data-i18n="crop.preview"></p>
+      <div class="crop-previews">
+        <div class="crop-preview wide"><img class="cover-img" alt=""></div>
+        <div class="crop-preview"><img class="cover-img" alt=""></div>
+      </div>
+      <p class="form-error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost push-left" id="cropReset" data-i18n="crop.reset"></button>
+        <button type="button" class="btn ghost" data-close data-i18n="btn.cancel"></button>
+        <button type="submit" class="btn primary" data-i18n="btn.save"></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="userDialog">
     <form id="userForm" autocomplete="off">
       <h2 data-i18n="user.new"></h2>

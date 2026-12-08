@@ -281,6 +281,9 @@ const rec = (c, id = '') => `/api/collections/${c}/records${id ? `/${id}` : ''}`
   await go(`#/car/${car2.id}`, 'phone-fuel');
   log('phone fuel history:', await text('#entries'));
   await go('#/', 'phone-home');
+  // The quick-add button would cover the amounts of the cost analysis (hidden there since 0.5.1)
+  await go('#/costs', 'phone-costs');
+  log('phone costs quick-add shown:', await page.$eval('#quickFab', (b) => !b.hidden));
 
   // Delete car (cascade)
   await page.setViewport({ width: 1280, height: 900 });
@@ -297,6 +300,7 @@ const rec = (c, id = '') => `/api/collections/${c}/records${id ? `/${id}` : ''}`
       const canvas = document.createElement('canvas');
       canvas.width = 64; canvas.height = 48;
       const g = canvas.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 64, 48);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 16, 12); // a corner shows which section is chosen
       const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg'));
       const dt = new DataTransfer();
       dt.items.add(new File([blob], `photo${c.slice(1)}.jpg`, { type: 'image/jpeg' }));
@@ -316,6 +320,24 @@ const rec = (c, id = '') => `/api/collections/${c}/records${id ? `/${id}` : ''}`
   await new Promise((r) => setTimeout(r, 1000));
   log('photos after delete:', await photoCount());
   await shot('car-photos-after');
+
+  // Cover section (since 0.5.1): drag and zoom in the crop dialog, the frames use it
+  if (await page.$('[data-action="crop-photo"]')) {
+    await page.evaluate(() => document.querySelector('.photo-grid [data-action="crop-photo"]').click());
+    await page.waitForSelector('#cropDialog[open]');
+    await page.evaluate(() => { const z = document.querySelector('#cropZoom'); z.value = 2; z.dispatchEvent(new Event('input', { bubbles: true })); });
+    const box = await (await page.$('#cropFrame')).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 20, { steps: 5 });
+    await page.mouse.up();
+    await shot('crop-dialog');
+    await page.click('#cropForm [type="submit"]');
+    await new Promise((r) => setTimeout(r, 1000));
+    log('cover crop:', await page.evaluate((id) => JSON.stringify(db.cars.find((c) => c.id === id).coverCrop), car.id),
+      '| side photo:', await page.$eval('.car-side-media img', (img) => img.getAttribute('style')));
+    await shot('car-cropped');
+  }
 
   // Import a backup (replaces all cars)
   await page.evaluate(() => importBackup({

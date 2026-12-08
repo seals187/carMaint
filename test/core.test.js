@@ -290,3 +290,24 @@ test('tireDistances: a stint without a mileage is not counted and flagged', () =
   assert.deepEqual(d.removed.get('b'), { set: 'summer', km: null });
   assert.deepEqual(core.tireDistances([], 5000), { mounted: null, sets: { summer: { km: 0, gaps: false, used: false }, winter: { km: 0, gaps: false, used: false } }, removed: new Map() });
 });
+
+test('coverCrop: centred by default, values kept in range', () => {
+  assert.deepEqual(core.coverCrop(null), { x: 0.5, y: 0.5, zoom: 1 });
+  assert.deepEqual(core.coverCrop({ x: -1, y: 2, zoom: 9 }), { x: 0, y: 1, zoom: core.CROP_ZOOM_MAX });
+  assert.deepEqual(core.coverCrop({ x: '0.2', y: 0.3, zoom: 0.5 }), { x: 0.5, y: 0.3, zoom: 1 });
+  assert.equal(core.isDefaultCrop({}), true);
+  assert.equal(core.isDefaultCrop({ x: 0.5, y: 0.5, zoom: 1.5 }), false);
+});
+
+test('panCrop: moves only along an axis the photo overflows', () => {
+  const frame = { w: 160, h: 90 };
+  // 4:3 photo in a 16:9 frame: as wide as the frame, 120 px tall → 30 px to move vertically
+  const down = core.panCrop(null, 50, 15, frame, { w: 400, h: 300 });
+  assert.equal(down.x, 0.5);
+  assert.equal(down.y, 0); // dragged down by half the overflow: the top edge shows
+  assert.equal(core.panCrop(null, 0, -30, frame, { w: 400, h: 300 }).y, 1);
+  // zoom 2: 320 × 240 px, 160 px to move horizontally; dragging left shows more of the right side
+  const zoomed = core.panCrop({ zoom: 2 }, -40, 0, frame, { w: 400, h: 300 });
+  assert.equal(zoomed.x, 0.75);
+  assert.equal(zoomed.zoom, 2);
+});

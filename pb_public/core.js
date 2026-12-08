@@ -376,7 +376,31 @@
     return { mounted: swaps.at(-1)?.tireSet ?? null, sets, removed };
   }
 
+  /* ---------- Cover photo section ---------- */
+
+  // The cover photo fills every frame (CSS object-fit: cover). crop.x / crop.y (0..1) is the
+  // point of the photo that sits at the same relative point of the frame (object-position and
+  // transform-origin); zoom (1..CROP_ZOOM_MAX) enlarges around it. So one section suits frames
+  // of any shape and never leaves an empty edge.
+  const CROP_ZOOM_MAX = 4;
+  const clamp = (v, min, max, fallback) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback);
+  const coverCrop = (v) => ({ x: clamp(v?.x, 0, 1, 0.5), y: clamp(v?.y, 0, 1, 0.5), zoom: clamp(v?.zoom, 1, CROP_ZOOM_MAX, 1) });
+  const isDefaultCrop = (v) => { const c = coverCrop(v); return c.x === 0.5 && c.y === 0.5 && c.zoom === 1; };
+
+  // Moves the photo by dx/dy pixels in a frame { w, h } for a photo of { w, h } pixels.
+  // An axis the photo does not overflow stays as it is.
+  function panCrop(crop, dx, dy, frame, image) {
+    const c = coverCrop(crop);
+    const scale = Math.max(frame.w / image.w, frame.h / image.h) * c.zoom;
+    const axis = (p, d, box, size) => {
+      const free = box - size * scale; // < 0: the photo is larger than the frame
+      return free < -0.5 ? clamp(p + d / free, 0, 1, p) : p;
+    };
+    return { ...c, x: axis(c.x, dx, frame.w, image.w), y: axis(c.y, dy, frame.h, image.h) };
+  }
+
   return {
+    CROP_ZOOM_MAX, coverCrop, isDefaultCrop, panCrop,
     TIRE_SETS, tireDistances,
     CONSUMPTION_UNITS, PLAUSIBLE_L100, CONSUMPTION_MONTHS, consumptionIntervals, averageConsumption, consumptionIn, pricePerLitre,
     isIsoDate, dayNumber, isoOfDay, daysBetween, addDays, addMonths,

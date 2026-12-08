@@ -6,6 +6,19 @@ As long as the version starts with `0.`, CarMaint is in initial development.
 
 ## [Unreleased]
 
+## [0.5.1] – 2026-12-08
+
+### Added
+- Cover photo: "Choose crop" (crop button on the cover photo, or the vehicle's ⋯ menu) moves and zooms the photo
+  in its frame, with a preview of the overview and the phone. The overview card, the car page and the phone
+  car page all show this crop; the photo itself is not changed. Changing or deleting the cover photo resets it.
+
+### Changed
+- Cover photos are drawn from the whole photo, no longer from a thumbnail cut to 16:9 or 4:3 beforehand.
+
+### Fixed
+- Phones: the round "+" button no longer covers the amounts on the cost analysis (it is hidden there).
+
 ## [0.5.0] – 2026-11-28
 
 ### Added
@@ -285,7 +298,8 @@ As long as the version starts with `0.`, CarMaint is in initial development.
 - Backup export and import (including data from the former browser-only version)
 - PocketBase backend, Docker image on ghcr.io, configuration via `.env`
 
-[Unreleased]: https://github.com/seals187/carMaint/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/seals187/carMaint/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/seals187/carMaint/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/seals187/carMaint/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/seals187/carMaint/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/seals187/carMaint/compare/v0.4.0...v0.4.1

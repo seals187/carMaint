@@ -7,7 +7,7 @@ const { daysBetween, UPCOMING_DAYS, kmPerDay, inspectionReminder, reminderStatus
   CURRENCIES, BOX_MODES: INFO_MODES, PER_KM_MODES, DEFAULT_SETTINGS, isEmail, userSettings, NOTIFY_BEFORE, NOTIFY_FREQUENCIES, NOTIFY_REPEATS, notifyOptions: notifyOptionsOf,
   COST_TYPES, sumCosts: sum, costsByType: byType, monthTotals, kmDriven, runningCostPerKm, yearFigures, allYearsFigures,
   addMonths, CONSUMPTION_UNITS, CONSUMPTION_MONTHS, consumptionIntervals, averageConsumption, consumptionIn, pricePerLitre,
-  TIRE_SETS, tireDistances } = CarMaint;
+  TIRE_SETS, tireDistances, CROP_ZOOM_MAX, coverCrop, isDefaultCrop, panCrop } = CarMaint;
 
 const THEME_KEY = 'carmaint:theme';
 const AUTH_KEY = 'carmaint:auth';
@@ -95,6 +95,7 @@ const ICONS = {
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
   userPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>',
 };
 
@@ -708,7 +709,8 @@ function route() {
     currentCarId = null;
     renderHome();
   }
-  $('#quickFab').hidden = !auth || !db.cars.length || !!location.hash.match(/^#\/settings/);
+  // Not in the settings, nor on the cost analysis, where it would cover the amounts on phones
+  $('#quickFab').hidden = !auth || !db.cars.length || /^#\/(settings|costs)/.test(location.hash);
   // A different page starts at the top; re-rendering the same page keeps the position
   const page = view === 'car' && car ? `car/${car.id}` : view === 'settings' || view === 'costs' ? `${view}/${id ?? ''}` : 'home';
   if (page !== lastPage) window.scrollTo(0, 0);
@@ -865,10 +867,17 @@ function carTimeline(states) {
     </ul>`;
 }
 
+// The cover photo in a frame of any shape, showing the section chosen by the user (coverCrop).
+// It comes from a thumbnail with the photo's own proportions, so no part is cut off beforehand.
+const COVER_THUMB = '1024x0';
+const cropStyle = (value) => {
+  const c = coverCrop(value);
+  return `--cx:${+(c.x * 100).toFixed(2)}%;--cy:${+(c.y * 100).toFixed(2)}%;--cz:${c.zoom}`;
+};
+const coverImg = (car) => `<img class="cover-img" data-file="${esc(recordFile(car, car.photos[0]))}" data-thumb="${COVER_THUMB}" style="${cropStyle(car.coverCrop)}" alt="">`;
+
 // Cars without a photo get a colour gradient instead.
-const carMedia = (car, thumb) => (car.photos[0]
-  ? `<img data-file="${esc(recordFile(car, car.photos[0]))}" data-thumb="${thumb}" alt="">`
-  : `<span class="car-tint" style="--hue:${carHue(car)}"></span>`);
+const carMedia = (car) => (car.photos[0] ? coverImg(car) : `<span class="car-tint" style="--hue:${carHue(car)}"></span>`);
 
 // The demo user (DEMO_USERNAME) can have single settings disabled (DEMO_DISABLED).
 const isDemo = () => !!serverConfig.demo && me()?.username === serverConfig.demo.username;
@@ -1354,7 +1363,7 @@ function carCard(car) {
     : lastLine || `<p class="muted">${t('card.noEntries')}</p>`;
   return `
     <article class="card car-card">
-      <div class="car-media">${carMedia(car, '640x360')}</div>
+      <div class="car-media">${carMedia(car)}</div>
       <div class="car-card-body">
         <div class="car-card-title">
           <div>
@@ -1396,7 +1405,7 @@ function renderCar(car) {
     <div class="car-layout">
       <aside class="card car-side">
         <div class="car-side-media">${photos[0]
-          ? `<button class="thumb-img" data-action="view-photo" data-id="${id}" data-index="0" aria-label="${t('photos.view', { n: 1 })}"><img data-file="${esc(recordFile(car, photos[0]))}" data-thumb="640x360" alt=""></button>`
+          ? `<button class="thumb-img" data-action="view-photo" data-id="${id}" data-index="0" aria-label="${t('photos.view', { n: 1 })}">${coverImg(car)}</button>`
           : carMedia(car)}</div>
         <div class="car-side-body">
           <div>
@@ -1410,6 +1419,7 @@ function renderCar(car) {
               <button class="icon-btn outlined" data-action="toggle-menu" aria-haspopup="true" aria-expanded="false" title="${t('car.more')}" aria-label="${t('car.more')}">${icon('more')}</button>
               <div class="menu" hidden>
                 <button data-action="edit-info" data-id="${id}">${icon('idCard')}${t('info.edit')}</button>
+                ${photos[0] ? `<button data-action="crop-photo" data-id="${id}">${icon('crop')}${t('crop.title')}</button>` : ''}
                 <button data-action="add-reminder" data-id="${id}">${icon('plus')}${t('rem.add')}</button>
                 <button class="danger" data-action="delete-car" data-id="${id}">${icon('trash')}${t('car.delete')}</button>
               </div>
@@ -1458,7 +1468,9 @@ function photoSection(car) {
           <div class="thumb">
             <button class="thumb-img" data-action="view-photo" data-id="${id}" data-index="${i}" aria-label="${t('photos.view', { n: i + 1 })}"><img data-file="${esc(recordFile(car, name))}" data-thumb="300x225" alt=""></button>
             <div class="thumb-actions">
-              ${i > 0 ? `<button class="icon-btn sm" data-action="cover-photo" data-id="${id}" data-photo="${esc(name)}" title="${t('photos.makeCover')}" aria-label="${t('photos.makeCover')}">${icon('star')}</button>` : ''}
+              ${i > 0
+                ? `<button class="icon-btn sm" data-action="cover-photo" data-id="${id}" data-photo="${esc(name)}" title="${t('photos.makeCover')}" aria-label="${t('photos.makeCover')}">${icon('star')}</button>`
+                : `<button class="icon-btn sm" data-action="crop-photo" data-id="${id}" title="${t('crop.title')}" aria-label="${t('crop.title')}">${icon('crop')}</button>`}
               <button class="icon-btn sm" data-action="delete-photo" data-id="${id}" data-photo="${esc(name)}" title="${t('photos.delete')}" aria-label="${t('photos.delete')}">${icon('trash')}</button>
             </div>
           </div>`).join('')}
@@ -1516,6 +1528,7 @@ function renderCarPhone(car) {
         <div class="menu" hidden>
           <button data-action="edit-car" data-id="${id}">${icon('pencil')}${t('car.edit')}</button>
           <button data-action="edit-info" data-id="${id}">${icon('idCard')}${t('info.edit')}</button>
+          ${photos[0] ? `<button data-action="crop-photo" data-id="${id}">${icon('crop')}${t('crop.title')}</button>` : ''}
           <button data-action="add-document" data-id="${id}">${icon('file')}${t('docs.addShort')}</button>
           ${history.length ? `<button data-action="print-history" data-id="${id}">${icon('printer')}${t('btn.pdf')}</button>` : ''}
           <button class="danger" data-action="delete-car" data-id="${id}">${icon('trash')}${t('car.delete')}</button>
@@ -1525,7 +1538,7 @@ function renderCarPhone(car) {
 
     <div class="car-phone-head" data-size="${size}">
       <div class="car-phone-photo">${photos[0]
-        ? `<button class="thumb-img" data-action="view-photo" data-id="${id}" data-index="0" aria-label="${t('photos.view', { n: 1 })}"><img data-file="${esc(recordFile(car, photos[0]))}" data-thumb="${PHONE_PHOTO_THUMBS[size]}" alt=""></button>`
+        ? `<button class="thumb-img" data-action="view-photo" data-id="${id}" data-index="0" aria-label="${t('photos.view', { n: 1 })}">${coverImg(car)}</button>`
         : carMedia(car)}</div>
       <div class="car-phone-name">
         <h1>${carTitle(car)}</h1>
@@ -1539,7 +1552,7 @@ function renderCarPhone(car) {
       </div>
       ${photos[0] ? `
       <div class="photo-zoom">
-        <button class="icon-btn sm" data-action="photo-size" data-step="1" title="${t('photos.larger')}" aria-label="${t('photos.larger')}" ${size === PHONE_PHOTO_THUMBS.length - 1 ? 'disabled' : ''}>${icon('plus')}</button>
+        <button class="icon-btn sm" data-action="photo-size" data-step="1" title="${t('photos.larger')}" aria-label="${t('photos.larger')}" ${size === PHONE_PHOTO_SIZES - 1 ? 'disabled' : ''}>${icon('plus')}</button>
         <button class="icon-btn sm" data-action="photo-size" data-step="-1" title="${t('photos.smaller')}" aria-label="${t('photos.smaller')}" ${size === 0 ? 'disabled' : ''}>${icon('minus')}</button>
       </div>` : ''}
     </div>
@@ -1575,9 +1588,9 @@ function renderCarPhone(car) {
   renderEntries(car);
 }
 
-// Size of the car photo on phones: small, medium, full width (thumbnail per size)
-const PHONE_PHOTO_THUMBS = ['300x225', '300x225', '640x360'];
-const phonePhotoSize = () => Math.min(PHONE_PHOTO_THUMBS.length - 1, Math.max(0, Number(settings.phonePhotoSize) || 0));
+// Size of the car photo on phones: small, medium, full width
+const PHONE_PHOTO_SIZES = 3;
+const phonePhotoSize = () => Math.min(PHONE_PHOTO_SIZES - 1, Math.max(0, Number(settings.phonePhotoSize) || 0));
 
 // History filter: all and every entry type, with counts
 function filterOptions(entries) {
@@ -2815,6 +2828,91 @@ infoForm.addEventListener('submit', (ev) => {
   });
 });
 
+/* ---------- Cover photo section ---------- */
+
+// Drag (mouse, finger) moves the photo, the slider, wheel or two fingers zoom. The previews
+// show the frames of the overview (wide) and the phone car page (4:3).
+const cropDialog = $('#cropDialog');
+const cropForm = $('#cropForm');
+const crop = { carId: '', value: coverCrop(null), image: null, pointers: new Map() };
+
+async function openCropDialog(car) {
+  const url = await fileObjectUrl(recordFile(car, car.photos[0]), COVER_THUMB);
+  const probe = new Image();
+  probe.src = url;
+  await probe.decode();
+  Object.assign(crop, { carId: car.id, value: coverCrop(car.coverCrop), image: { w: probe.naturalWidth, h: probe.naturalHeight } });
+  crop.pointers.clear();
+  cropDialog.querySelectorAll('img').forEach((img) => { img.src = url; });
+  $('#cropZoom').max = CROP_ZOOM_MAX;
+  showCrop();
+  showDialog(cropDialog);
+}
+
+function showCrop() {
+  const style = cropStyle(crop.value);
+  cropDialog.querySelectorAll('img').forEach((img) => { img.style.cssText = style; });
+  $('#cropZoom').value = crop.value.zoom;
+}
+
+const setCrop = (value) => { crop.value = coverCrop(value); showCrop(); };
+const zoomCrop = (zoom) => setCrop({ ...crop.value, zoom: Math.round(zoom * 100) / 100 });
+
+function panBy(dx, dy) {
+  const frame = $('#cropFrame');
+  setCrop(panCrop(crop.value, dx, dy, { w: frame.clientWidth, h: frame.clientHeight }, crop.image));
+}
+
+const cropFrame = $('#cropFrame');
+cropFrame.addEventListener('pointerdown', (ev) => {
+  cropFrame.setPointerCapture(ev.pointerId);
+  crop.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+});
+cropFrame.addEventListener('pointermove', (ev) => {
+  const last = crop.pointers.get(ev.pointerId);
+  if (!last) return;
+  const now = { x: ev.clientX, y: ev.clientY };
+  if (crop.pointers.size === 1) panBy(now.x - last.x, now.y - last.y);
+  else if (crop.pointers.size === 2) {
+    const other = [...crop.pointers].find(([id]) => id !== ev.pointerId)[1];
+    const before = Math.hypot(last.x - other.x, last.y - other.y);
+    if (before > 0) zoomCrop(crop.value.zoom * Math.hypot(now.x - other.x, now.y - other.y) / before);
+  }
+  crop.pointers.set(ev.pointerId, now);
+});
+for (const type of ['pointerup', 'pointercancel']) cropFrame.addEventListener(type, (ev) => crop.pointers.delete(ev.pointerId));
+cropFrame.addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  zoomCrop(crop.value.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1));
+}, { passive: false });
+
+$('#cropZoom').addEventListener('input', (ev) => zoomCrop(Number(ev.target.value)));
+cropForm.addEventListener('click', (ev) => {
+  const step = ev.target.closest('[data-crop-zoom]')?.dataset.cropZoom;
+  if (step) zoomCrop(crop.value.zoom + Number(step) * 0.25);
+  if (ev.target.closest('#cropReset')) setCrop(null);
+});
+
+// Arrow keys move the photo when the frame has the focus
+cropFrame.addEventListener('keydown', (ev) => {
+  const move = { ArrowLeft: [10, 0], ArrowRight: [-10, 0], ArrowUp: [0, 10], ArrowDown: [0, -10] }[ev.key];
+  if (!move) return;
+  ev.preventDefault();
+  panBy(...move);
+});
+
+cropForm.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  withBusy(cropForm, async () => {
+    const c = crop.value;
+    const coverCropValue = isDefaultCrop(c) ? null : { x: +c.x.toFixed(4), y: +c.y.toFixed(4), zoom: c.zoom };
+    await store.save('cars', { coverCrop: coverCropValue }, crop.carId);
+    cropDialog.close();
+    route();
+    toast(t('toast.cropSaved'));
+  });
+});
+
 /* ---------- Reminders dialog ---------- */
 
 function openReminderDialog(carId, r = null) {
@@ -3353,11 +3451,15 @@ document.addEventListener('click', (ev) => {
       openLightbox(car.photos.map((name) => ({ name: '', file: recordFile(car, name), pages: [recordFile(car, name)], total: 1 })), Number(el.dataset.index));
       break;
     }
+    case 'crop-photo':
+      runAction(() => openCropDialog(carById(id)));
+      break;
     case 'cover-photo':
       runAction(async () => {
         const car = carById(id);
         const photos = [el.dataset.photo, ...car.photos.filter((p) => p !== el.dataset.photo)];
-        await store.save('cars', { photos }, id);
+        // The section belonged to the old cover photo
+        await store.save('cars', { photos, coverCrop: null }, id);
         route();
         toast(t('toast.coverChanged'));
       });
@@ -3365,7 +3467,8 @@ document.addEventListener('click', (ev) => {
     case 'delete-photo':
       runAction(async () => {
         if (!await ask(t('confirm.deletePhoto'))) return;
-        await store.save('cars', { 'photos-': [el.dataset.photo] }, id);
+        const cover = carById(id).photos[0] === el.dataset.photo;
+        await store.save('cars', { 'photos-': [el.dataset.photo], ...(cover && { coverCrop: null }) }, id);
         route();
         toast(t('toast.photoDeleted'));
       });
@@ -3573,7 +3676,7 @@ async function exportBackup() {
   for (const c of db.cars) {
     const photos = [];
     for (const name of c.photos) photos.push((await addFile(recordFile(c, name), displayName(name))).id);
-    cars.push({ id: c.id, make: c.make, model: c.model, year: c.year || null, plate: c.plate, mileage: c.mileage || null, info: c.info ?? {}, photos });
+    cars.push({ id: c.id, make: c.make, model: c.model, year: c.year || null, plate: c.plate, mileage: c.mileage || null, info: c.info ?? {}, photos, coverCrop: c.coverCrop ?? null });
   }
   const entries = [];
   for (const e of db.entries) {
@@ -3644,6 +3747,10 @@ async function importBackup(data) {
       created.push(car.id);
       const photos = await filesOf(c.photos, (id) => fileOf(id, 'photo', serverConfig.fileTypes.photos));
       if (photos.length) car = await store.upload('cars', car.id, 'photos', photos);
+      // The section only fits when the cover photo came along (none was skipped)
+      if (c.coverCrop && !isDefaultCrop(c.coverCrop) && photos.length && photos.length === c.photos.length) {
+        car = await store.save('cars', { coverCrop: coverCrop(c.coverCrop) }, car.id);
+      }
       carIds.set(c.id, car.id);
     }
     for (const e of data.entries) {
