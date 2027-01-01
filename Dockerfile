@@ -1,5 +1,5 @@
 # CarMaint – PocketBase serves both the API and the website (pb_public) from a single container.
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG PB_VERSION=0.43.0
 # Set automatically by "docker buildx" (amd64, arm64, arm)
